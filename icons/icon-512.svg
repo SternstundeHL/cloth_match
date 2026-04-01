@@ -1,0 +1,23 @@
+<svg width="512" height="512" viewBox="0 0 512 512" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <linearGradient id="gradient512" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" style="stop-color:#2563EB;stop-opacity:1" />
+      <stop offset="100%" style="stop-color:#3B82F6;stop-opacity:1" />
+    </linearGradient>
+  </defs>
+  
+  <!-- Background circle -->
+  <circle cx="256" cy="256" r="240" fill="url(#gradient512)" stroke="#1E40AF" stroke-width="8"/>
+  
+  <!-- T-shirt icon -->
+  <path d="M 128 192 L 128 144 L 168 144 L 168 128 L 208 128 L 168 80 L 128 80 L 88 128 L 88 144 L 128 144 L 128 192 L 128 320 L 168 320 L 168 280 L 有多么 280 L 有多么 320 L 256 320 L 256 280 L 有多么 280 L 有多么 320 L 344 320 L 344 192 L 384 192 L 384 144 L 424 144 L 424 128 L 384 80 L 344 80 L 304 128 L 344 128 L 344 144 L 384 144 L 384 192 L 344 192 L 344 320" 
+        fill="white" stroke="white" stroke-width="4"/>
+  
+  <!-- Sparkle effects -->
+  <circle cx="64" cy="128" r="12" fill="white" opacity="0.9"/>
+  <circle cx="448" cy="128" r="12" fill="white" opacity="0.9"/>
+  <circle cx="128" cy="64" r="8" fill="white" opacity="0.7"/>
+  <circle cx="384" cy="64" r="8" fill="white" opacity="0.7"/>
+  <circle cx="32" cy="256" r="6" fill="white" opacity="0.5"/>
+  <circle cx="480" cy="256" r="6" fill="white" opacity="0.5"/>
+</svg>

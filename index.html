@@ -1,0 +1,2065 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>时尚搭配师 - 智能服装搭配小程序</title>
+    
+    <!-- PWA Meta Tags -->
+    <link rel="manifest" href="/manifest.json">
+    <meta name="theme-color" content="#2563EB">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="default">
+    <meta name="apple-mobile-web-app-title" content="时尚搭配师">
+    <link rel="apple-touch-icon" href="/icons/icon-192.svg">
+    
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@300;400;500;600;700&family=Syne:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    
+    <!-- ONNX Runtime for AI segmentation -->
+    <script src="https://cdn.jsdelivr.net/npm/onnxruntime-web@1.16.3/dist/ort.min.js"></script>
+    
+    <!-- OpenCV for image processing -->
+    <script src="https://cdn.jsdelivr.net/npm/opencv-js@4.8.0/opencv.min.js"></script>
+    <style>
+        :root {
+            --primary: #2563EB;
+            --secondary: #3B82F6;
+            --cta: #F97316;
+            --bg: #F8FAFC;
+            --text: #1E293B;
+        }
+        
+        body {
+            font-family: 'Manrope', sans-serif;
+            background-color: var(--bg);
+            color: var(--text);
+            padding-bottom: env(safe-area-inset-bottom);
+            padding-top: env(safe-area-inset-top);
+            padding-left: env(safe-area-inset-left);
+            padding-right: env(safe-area-inset-right);
+        }
+        
+        .font-display {
+            font-family: 'Syne', sans-serif;
+        }
+        
+        .glass-card {
+            background: rgba(255, 255, 255, 0.8);
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+        }
+        
+        .upload-area {
+            border: 2px dashed var(--secondary);
+            transition: all 0.3s ease;
+        }
+        
+        .upload-area:hover {
+            border-color: var(--primary);
+            background-color: rgba(37, 99, 235, 0.05);
+        }
+        
+        .clothing-item {
+            transition: all 0.2s ease;
+            cursor: pointer;
+        }
+        
+        .clothing-item:hover {
+            transform: scale(1.05);
+            box-shadow: 0 10px 25px rgba(0, 0, 0, 0.1);
+        }
+        
+        .canvas-area {
+            min-height: 500px;
+            background: linear-gradient(135deg, #f5f7fa 0%, #c3cfe2 100%);
+            border-radius: 16px;
+            position: relative;
+            overflow: hidden;
+        }
+        
+        .canvas-item {
+            position: absolute;
+            transition: all 0.3s ease;
+            cursor: move;
+        }
+        
+        .tag {
+            transition: all 0.2s ease;
+        }
+        
+        .tag:hover {
+            transform: translateY(-2px);
+        }
+        
+        .outfit-save-btn {
+            background: var(--cta);
+            transition: all 0.3s ease;
+        }
+        
+        .outfit-save-btn:hover {
+            background: #ea580c;
+            transform: translateY(-2px);
+        }
+        
+        .loading-spinner {
+            border: 3px solid rgba(37, 99, 235, 0.1);
+            border-top: 3px solid var(--primary);
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+        }
+        
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+        
+        .fade-in {
+            animation: fadeIn 0.5s ease-in;
+        }
+        
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(20px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        
+        /* PWA Mobile Optimizations */
+        .mobile-optimized {
+            touch-action: manipulation;
+            -webkit-touch-callout: none;
+            -webkit-user-select: none;
+            user-select: none;
+        }
+        
+        .bottom-nav {
+            position: fixed;
+            bottom: 0;
+            left: 0;
+            right: 0;
+            background: white;
+            border-top: 1px solid #e5e7eb;
+            z-index: 50;
+            padding-bottom: env(safe-area-inset-bottom);
+        }
+        
+        .offline-indicator {
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            background: #ef4444;
+            color: white;
+            text-align: center;
+            padding: 8px;
+            z-index: 100;
+            transform: translateY(-100%);
+            transition: transform 0.3s ease;
+        }
+        
+        .offline-indicator.show {
+            transform: translateY(0);
+        }
+        
+        /* Custom Tags Styles */
+        .custom-tag-input {
+            display: flex;
+            gap: 8px;
+            margin-top: 8px;
+        }
+        
+        .custom-tag-input input {
+            flex: 1;
+            padding: 8px 12px;
+            border: 1px solid #d1d5db;
+            border-radius: 6px;
+            font-size: 14px;
+        }
+        
+        .custom-tag-input button {
+            padding: 8px 16px;
+            background: var(--primary);
+            color: white;
+            border: none;
+            border-radius: 6px;
+            font-size: 14px;
+            cursor: pointer;
+        }
+        
+        .custom-tag-item {
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
+            padding: 4px 8px;
+            background: #f3f4f6;
+            border-radius: 4px;
+            font-size: 12px;
+            margin: 2px;
+        }
+        
+        .remove-tag {
+            cursor: pointer;
+            color: #ef4444;
+            font-weight: bold;
+        }
+        
+        .remove-tag:hover {
+            color: #dc2626;
+        }
+        
+        /* Mask Editor Styles */
+        .mask-editor-tools {
+            display: flex;
+            gap: 8px;
+            padding: 12px;
+            background: #f3f4f6;
+            border-radius: 8px;
+            margin-bottom: 12px;
+            flex-wrap: wrap;
+        }
+        
+        .mask-tool-btn {
+            padding: 8px 12px;
+            border: 1px solid #d1d5db;
+            background: white;
+            border-radius: 6px;
+            cursor: pointer;
+            font-size: 14px;
+        }
+        
+        .mask-tool-btn.active {
+            background: var(--primary);
+            color: white;
+            border-color: var(--primary);
+        }
+        
+        .brush-size-slider {
+            width: 100%;
+            margin: 8px 0;
+        }
+
+        .mask-editor-canvas-wrap {
+            width: min(100%, 900px);
+            height: min(100%, 70vh);
+            overflow: auto;
+            -webkit-overflow-scrolling: touch;
+            touch-action: none;
+        }
+
+        .mask-editor-canvas {
+            display: block;
+            transform-origin: top left;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+        
+        /* Tag filter styles */
+        .tag-filter-container {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+            margin-bottom: 16px;
+        }
+        
+        .tag-filter {
+            padding: 6px 12px;
+            border: 1px solid #d1d5db;
+            background: white;
+            border-radius: 20px;
+            cursor: pointer;
+            font-size: 14px;
+            transition: all 0.2s ease;
+        }
+        
+        .tag-filter.active {
+            background: var(--primary);
+            color: white;
+            border-color: var(--primary);
+        }
+        
+        .tag-filter:hover {
+            transform: translateY(-1px);
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+        }
+        
+        /* Grid background for canvas */
+        .bg-grid {
+            background-image: 
+                linear-gradient(rgba(0,0,0,0.1) 1px, transparent 1px),
+                linear-gradient(90deg, rgba(0,0,0,0.1) 1px, transparent 1px);
+            background-size: 20px 20px;
+        }
+
+        /* Transparent checkerboard background (for PNG) */
+        .bg-checkerboard {
+            background-color: #fff;
+            background-image:
+                linear-gradient(45deg, rgba(0,0,0,0.08) 25%, transparent 25%),
+                linear-gradient(-45deg, rgba(0,0,0,0.08) 25%, transparent 25%),
+                linear-gradient(45deg, transparent 75%, rgba(0,0,0,0.08) 75%),
+                linear-gradient(-45deg, transparent 75%, rgba(0,0,0,0.08) 75%);
+            background-size: 20px 20px;
+            background-position: 0 0, 0 10px, 10px -10px, -10px 0px;
+        }
+    </style>
+</head>
+<body>
+    <!-- Offline indicator -->
+    <div id="offlineIndicator" class="offline-indicator">
+        当前处于离线状态，部分功能可能不可用
+    </div>
+    <!-- Header -->
+    <header class="glass-card sticky top-0 z-50 border-b border-gray-200">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div class="flex justify-between items-center py-4">
+                <div class="flex items-center space-center">
+                    <h1 class="font-display text-2xl font-bold text-primary">
+                        <i class="fas fa-tshirt mr-2"></i>时尚搭配师
+                    </h1>
+                </div>
+                <nav class="hidden md:flex space-x-8">
+                    <button onclick="showSection('upload')" class="text-gray-700 hover:text-primary transition-colors">
+                        <i class="fas fa-upload mr-1"></i>上传衣服
+                    </button>
+                    <button onclick="showSection('closet')" class="text-gray-700 hover:text-primary transition-colors">
+                        <i class="fas fa-wardrobe mr-1"></i>我的衣橱
+                    </button>
+                    <button onclick="showSection('styling')" class="text-gray-700 hover:text-primary transition-colors">
+                        <i class="fas fa-magic mr-1"></i>智能搭配
+                    </button>
+                    <button onclick="showSection('saved')" class="text-gray-700 hover:text-primary transition-colors">
+                        <i class="fas fa-bookmark mr-1"></i>保存的搭配
+                    </button>
+                </nav>
+                <button class="md:hidden" onclick="toggleMobileMenu()">
+                    <i class="fas fa-bars text-xl"></i>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- Mobile Menu -->
+    <div id="mobileMenu" class="hidden md:hidden glass-card border-b border-gray-200">
+        <div class="px-4 pt-2 pb-3 space-y-1">
+            <button onclick="showSection('upload'); toggleMobileMenu()" class="block w-full text-left px-3 py-2 text-gray-700 hover:text-primary">
+                <i class="fas fa-upload mr-2"></i>上传衣服
+            </button>
+            <button onclick="showSection('closet'); toggleMobileMenu()" class="block w-full text-left px-3 py-2 text-gray-700 hover:text-primary">
+                <i class="fas fa-wardrobe mr-2"></i>我的衣橱
+            </button>
+            <button onclick="showSection('styling'); toggleMobileMenu()" class="block w-full text-left px-3 py-2 text-gray-700 hover:text-primary">
+                <i class="fas fa-magic mr-2"></i>智能搭配
+            </button>
+            <button onclick="showSection('saved'); toggleMobileMenu()" class="block w-full text-left px-3 py-2 text-gray-700 hover:text-primary">
+                <i class="fas fa-bookmark mr-2"></i>保存的搭配
+            </button>
+        </div>
+    </div>
+
+    <!-- Main Content -->
+    <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+        
+        <!-- Upload Section -->
+        <section id="uploadSection" class="section">
+            <div class="text-center mb-8">
+                <h2 class="font-display text-3xl font-bold text-gray-900 mb-4">上传你的衣服</h2>
+                <p class="text-lg text-gray-600">支持自动抠图，智能分类，让搭配更简单</p>
+            </div>
+            
+            <div class="max-w-2xl mx-auto">
+                <div class="upload-area rounded-xl p-8 text-center cursor-pointer" onclick="document.getElementById('fileInput').click()">
+                    <div class="space-y-4">
+                        <div class="mx-auto w-16 h-16 bg-primary/10 rounded-full flex items-center justify-center">
+                            <i class="fas fa-cloud-upload-alt text-2xl text-primary"></i>
+                        </div>
+                        <div>
+                            <p class="text-lg font-medium text-gray-900">点击上传衣服图片</p>
+                            <p class="text-sm text-gray-500 mt-1">支持 JPG、PNG 格式，最大 5MB</p>
+                        </div>
+                    </div>
+                    <input type="file" id="fileInput" accept="image/*" class="hidden" onchange="handleFileUpload(event)">
+                </div>
+                
+                <div id="uploadPreview" class="mt-6 hidden">
+                    <div class="glass-card rounded-xl p-6">
+                        <div class="grid md:grid-cols-2 gap-6">
+                            <div>
+                                <h3 class="font-medium text-gray-900 mb-3">原始图片</h3>
+                                <img id="originalImage" class="w-full rounded-lg shadow-sm">
+                            </div>
+                            <div>
+                                <h3 class="font-medium text-gray-900 mb-3">抠图结果</h3>
+                                <div id="processedImage" class="w-full h-64 bg-checkerboard rounded-lg flex items-center justify-center relative overflow-hidden">
+                                    <div class="loading-spinner w-8 h-8"></div>
+                                    <button onclick="showMaskEditor()" class="absolute top-2 right-2 px-3 py-1 bg-primary text-white rounded text-sm hover:bg-blue-700 transition-colors opacity-0 hover:opacity-100">
+                                        <i class="fas fa-edit mr-1"></i>手动调整
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+                        
+                        <div class="mt-6">
+                            <h3 class="font-medium text-gray-900 mb-3">选择分类标签</h3>
+                            <div class="grid grid-cols-2 md:grid-cols-4 gap-3">
+                                <div class="space-y-2">
+                                    <p class="text-sm font-medium text-gray-700">服装类型</p>
+                                    <div class="flex flex-wrap gap-2">
+                                        <button onclick="selectTag(event, 'type', '上衣')" class="tag px-3 py-1 bg-blue-100 text-blue-800 rounded-full text-sm hover:bg-blue-200">上衣</button>
+                                        <button onclick="selectTag(event, 'type', '裤子')" class="tag px-3 py-1 bg-blue-100 text-blue-800 rounded-full text-sm hover:bg-blue-200">裤子</button>
+                                        <button onclick="selectTag(event, 'type', '裙子')" class="tag px-3 py-1 bg-blue-100 text-blue-800 rounded-full text-sm hover:bg-blue-200">裙子</button>
+                                        <button onclick="selectTag(event, 'type', '外套')" class="tag px-3 py-1 bg-blue-100 text-blue-800 rounded-full text-sm hover:bg-blue-200">外套</button>
+                                    </div>
+                                    <div id="customTypeTags" class="flex flex-wrap gap-2 mt-2"></div>
+                                </div>
+                                <div class="space-y-2">
+                                    <p class="text-sm font-medium text-gray-700">袖长</p>
+                                    <div class="flex flex-wrap gap-2">
+                                        <button onclick="selectTag(event, 'sleeve', '长袖')" class="tag px-3 py-1 bg-green-100 text-green-800 rounded-full text-sm hover:bg-green-200">长袖</button>
+                                        <button onclick="selectTag(event, 'sleeve', '短袖')" class="tag px-3 py-1 bg-green-100 text-green-800 rounded-full text-sm hover:bg-green-200">短袖</button>
+                                        <button onclick="selectTag(event, 'sleeve', '无袖')" class="tag px-3 py-1 bg-green-100 text-green-800 rounded-full text-sm hover:bg-green-200">无袖</button>
+                                    </div>
+                                    <div id="customSleeveTags" class="flex flex-wrap gap-2 mt-2"></div>
+                                </div>
+                                <div class="space-y-2">
+                                    <p class="text-sm font-medium text-gray-700">颜色</p>
+                                    <div class="flex flex-wrap gap-2">
+                                        <button onclick="selectTag(event, 'color', '黑色')" class="tag px-3 py-1 bg-gray-800 text-white rounded-full text-sm hover:bg-gray-700">黑色</button>
+                                        <button onclick="selectTag(event, 'color', '白色')" class="tag px-3 py-1 bg-gray-100 text-gray-800 rounded-full text-sm hover:bg-gray-200">白色</button>
+                                        <button onclick="selectTag(event, 'color', '蓝色')" class="tag px-3 py-1 bg-blue-500 text-white rounded-full text-sm hover:bg-blue-600">蓝色</button>
+                                        <button onclick="selectTag(event, 'color', '红色')" class="tag px-3 py-1 bg-red-500 text-white rounded-full text-sm hover:bg-red-600">红色</button>
+                                    </div>
+                                    <div id="customColorTags" class="flex flex-wrap gap-2 mt-2"></div>
+                                </div>
+                                <div class="space-y-2">
+                                    <p class="text-sm font-medium text-gray-700">季节</p>
+                                    <div class="flex flex-wrap gap-2">
+                                        <button onclick="selectTag(event, 'season', '春')" class="tag px-3 py-1 bg-pink-100 text-pink-800 rounded-full text-sm hover:bg-pink-200">春</button>
+                                        <button onclick="selectTag(event, 'season', '夏')" class="tag px-3 py-1 bg-yellow-100 text-yellow-800 rounded-full text-sm hover:bg-yellow-200">夏</button>
+                                        <button onclick="selectTag(event, 'season', '秋')" class="tag px-3 py-1 bg-orange-100 text-orange-800 rounded-full text-sm hover:bg-orange-200">秋</button>
+                                        <button onclick="selectTag(event, 'season', '冬')" class="tag px-3 py-1 bg-blue-100 text-blue-800 rounded-full text-sm hover:bg-blue-200">冬</button>
+                                    </div>
+                                    <div id="customSeasonTags" class="flex flex-wrap gap-2 mt-2"></div>
+                                </div>
+                            </div>
+                            <div class="mt-4">
+                                <button onclick="showCustomTagsModal()" class="px-4 py-2 bg-gray-100 text-gray-700 rounded-lg hover:bg-gray-200 transition-colors">
+                                    <i class="fas fa-plus mr-1"></i>管理自定义标签
+                                </button>
+                            </div>
+                        </div>
+                        
+                        <div class="mt-6 flex justify-end space-x-3">
+                            <button onclick="cancelUpload()" class="px-4 py-2 text-gray-700 bg-gray-200 rounded-lg hover:bg-gray-300 transition-colors">
+                                取消
+                            </button>
+                            <button onclick="saveClothing()" class="outfit-save-btn px-6 py-2 text-white rounded-lg">
+                                保存到衣橱
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- Closet Section -->
+        <section id="closetSection" class="section hidden">
+            <div class="text-center mb-8">
+                <h2 class="font-display text-3xl font-bold text-gray-900 mb-4">我的衣橱</h2>
+                <p class="text-lg text-gray-600">管理你的服装收藏</p>
+            </div>
+            
+            <div class="mb-6">
+                <div class="mb-4">
+                    <h3 class="text-sm font-medium text-gray-700 mb-2">快速筛选</h3>
+                    <div class="flex flex-wrap gap-2">
+                        <button onclick="filterCloset('all')" class="tag-filter active" data-filter="all">全部</button>
+                        <button onclick="filterCloset('category', '上衣')" class="tag-filter" data-filter="上衣">上衣</button>
+                        <button onclick="filterCloset('category', '裤子')" class="tag-filter" data-filter="裤子">裤子</button>
+                        <button onclick="filterCloset('category', '裙子')" class="tag-filter" data-filter="裙子">裙子</button>
+                        <button onclick="filterCloset('category', '外套')" class="tag-filter" data-filter="外套">外套</button>
+                    </div>
+                </div>
+                
+                <div id="activeFilters" class="mb-2">
+                    <h3 class="text-sm font-medium text-gray-700 mb-2">已选标签</h3>
+                    <div id="selectedTagsDisplay" class="flex flex-wrap gap-2 mb-3"></div>
+                </div>
+                
+                <div id="availableTags" class="mb-4">
+                    <h3 class="text-sm font-medium text-gray-700 mb-2">可用标签</h3>
+                    <div id="availableTagsList" class="flex flex-wrap gap-2"></div>
+                </div>
+            </div>
+            
+            <div id="closetGrid" class="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-6 gap-4">
+                <!-- 衣橱物品将在这里动态显示 -->
+            </div>
+            
+            <div id="emptyCloset" class="text-center py-12 hidden">
+                <i class="fas fa-wardrobe text-6xl text-gray-300 mb-4"></i>
+                <p class="text-gray-500 text-lg">你的衣橱还是空的</p>
+                <p class="text-gray-400">先上传一些衣服吧！</p>
+                <button onclick="showSection('upload')" class="mt-4 px-6 py-2 bg-primary text-white rounded-lg hover:bg-blue-700 transition-colors">
+                    去上传衣服
+                </button>
+            </div>
+        </section>
+
+        <!-- Styling Section -->
+        <section id="stylingSection" class="section hidden">
+            <div class="text-center mb-8">
+                <h2 class="font-display text-3xl font-bold text-gray-900 mb-4">智能搭配</h2>
+                <p class="text-lg text-gray-600">拖拽衣服到画布，创造完美搭配</p>
+            </div>
+            
+            <div class="grid lg:grid-cols-4 gap-6">
+                <!-- Clothing Library -->
+                <div class="lg:col-span-1">
+                    <h3 class="font-medium text-gray-900 mb-4">衣服库</h3>
+                    <div class="space-y-4">
+                        <div>
+                            <h4 class="text-sm font-medium text-gray-700 mb-2">上衣</h4>
+                            <div id="topsLibrary" class="grid grid-cols-2 gap-2">
+                                <!-- 上衣将在这里显示 -->
+                            </div>
+                        </div>
+                        <div>
+                            <h4 class="text-sm font-medium text-gray-700 mb-2">下装</h4>
+                            <div id="bottomsLibrary" class="grid grid-cols-2 gap-2">
+                                <!-- 下装将在这里显示 -->
+                            </div>
+                        </div>
+                        <div>
+                            <h4 class="text-sm font-medium text-gray-700 mb-2">其他</h4>
+                            <div id="othersLibrary" class="grid grid-cols-2 gap-2">
+                                <!-- 其他将在这里显示 -->
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                
+                <!-- Canvas -->
+                <div class="lg:col-span-2">
+                    <div class="canvas-area" id="stylingCanvas">
+                        <div class="absolute inset-0 flex items-center justify-center text-gray-400">
+                            <div class="text-center">
+                                <i class="fas fa-mouse-pointer text-4xl mb-2"></i>
+                                <p>从左侧拖拽衣服到这里</p>
+                                <p class="text-sm">上衣会自动置顶，裤子置底</p>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="mt-4 flex justify-center space-x-3">
+                        <button onclick="clearCanvas()" class="px-4 py-2 text-gray-700 bg-gray-200 rounded-lg hover:bg-gray-300 transition-colors">
+                            <i class="fas fa-trash mr-1"></i>清空画布
+                        </button>
+                        <button onclick="saveOutfit()" class="outfit-save-btn px-6 py-2 text-white rounded-lg">
+                            <i class="fas fa-save mr-1"></i>保存搭配
+                        </button>
+                    </div>
+                </div>
+                
+                <!-- Quick Actions -->
+                <div class="lg:col-span-1">
+                    <h3 class="font-medium text-gray-900 mb-4">快速操作</h3>
+                    <div class="space-y-3">
+                        <button onclick="autoMatch()" class="w-full px-4 py-2 bg-secondary text-white rounded-lg hover:bg-blue-600 transition-colors">
+                            <i class="fas fa-magic mr-1"></i>智能匹配
+                        </button>
+                        <button onclick="randomOutfit()" class="w-full px-4 py-2 bg-purple-500 text-white rounded-lg hover:bg-purple-600 transition-colors">
+                            <i class="fas fa-dice mr-1"></i>随机搭配
+                        </button>
+                        <button onclick="toggleCanvasGrid()" class="w-full px-4 py-2 bg-gray-500 text-white rounded-lg hover:bg-gray-600 transition-colors">
+                            <i class="fas fa-th mr-1"></i>显示网格
+                        </button>
+                    </div>
+                    
+                    <div class="mt-6">
+                        <h4 class="font-medium text-gray-900 mb-3">搭配建议</h4>
+                        <div id="stylingTips" class="space-y-2 text-sm text-gray-600">
+                            <p>• 选择对比色增加层次感</p>
+                            <p>• 同色系搭配更显高级</p>
+                            <p>• 注意上下装比例协调</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- Saved Outfits Section -->
+        <section id="savedSection" class="section hidden">
+            <div class="text-center mb-8">
+                <h2 class="font-display text-3xl font-bold text-gray-900 mb-4">保存的搭配</h2>
+                <p class="text-lg text-gray-600">回顾你的时尚创作</p>
+            </div>
+            
+            <div id="savedOutfits" class="grid md:grid-cols-2 lg:grid-cols-3 gap-6">
+                <!-- 保存的搭配将在这里显示 -->
+            </div>
+            
+            <div id="emptySaved" class="text-center py-12">
+                <i class="fas fa-bookmark text-6xl text-gray-300 mb-4"></i>
+                <p class="text-gray-500 text-lg">还没有保存的搭配</p>
+                <p class="text-gray-400">去创造你的第一个搭配吧！</p>
+                <button onclick="showSection('styling')" class="mt-4 px-6 py-2 bg-primary text-white rounded-lg hover:bg-blue-700 transition-colors">
+                    去搭配衣服
+                </button>
+            </div>
+        </section>
+
+    </main>
+
+    <!-- Footer -->
+    <footer class="bg-white border-t border-gray-200 mt-16">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+            <div class="text-center text-gray-600">
+                <p>© 2024 时尚搭配师. 让每个人都能成为搭配达人</p>
+            </div>
+        </div>
+    </footer>
+
+    <!-- Install Prompt Modal -->
+    <div id="installPrompt" class="fixed inset-0 bg-black bg-opacity-50 z-50 hidden">
+        <div class="flex items-center justify-center min-h-screen p-4">
+            <div class="bg-white rounded-xl p-6 max-w-sm w-full">
+                <div class="text-center mb-4">
+                    <div class="mx-auto w-16 h-16 bg-gradient-to-br from-blue-500 to-blue-600 rounded-xl flex items-center justify-center mb-3">
+                        <i class="fas fa-tshirt text-2xl text-white"></i>
+                    </div>
+                    <h3 class="font-display text-xl font-bold text-gray-900">安装时尚搭配师</h3>
+                    <p class="text-gray-600 mt-2">添加到主屏幕，获得更好的使用体验</p>
+                </div>
+                <div class="flex space-x-3">
+                    <button onclick="dismissInstallPrompt()" class="flex-1 px-4 py-2 text-gray-700 bg-gray-200 rounded-lg hover:bg-gray-300 transition-colors">
+                        稍后再说
+                    </button>
+                    <button onclick="installApp()" class="flex-1 px-4 py-2 bg-primary text-white rounded-lg hover:bg-blue-700 transition-colors">
+                        立即安装
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 自定义标签管理模态框 -->
+    <div id="customTagsModal" class="fixed inset-0 bg-black bg-opacity-50 hidden z-50 flex items-center justify-center p-4">
+        <div class="bg-white rounded-2xl max-w-md w-full max-h-[80vh] overflow-y-auto">
+            <div class="p-6">
+                <div class="flex justify-between items-center mb-4">
+                    <h3 class="text-xl font-semibold text-gray-900">管理自定义标签</h3>
+                    <button onclick="hideCustomTagsModal()" class="text-gray-400 hover:text-gray-600">
+                        <i class="fas fa-times"></i>
+                    </button>
+                </div>
+                
+                <div class="space-y-6">
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-2">服装类型标签</label>
+                        <div id="customTypeTagsList" class="flex flex-wrap gap-2 mb-2"></div>
+                        <div class="custom-tag-input">
+                            <input type="text" id="newTypeTag" placeholder="添加新类型标签" maxlength="10">
+                            <button onclick="addCustomTag('type')">添加</button>
+                        </div>
+                    </div>
+                    
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-2">袖长标签</label>
+                        <div id="customSleeveTagsList" class="flex flex-wrap gap-2 mb-2"></div>
+                        <div class="custom-tag-input">
+                            <input type="text" id="newSleeveTag" placeholder="添加新袖长标签" maxlength="10">
+                            <button onclick="addCustomTag('sleeve')">添加</button>
+                        </div>
+                    </div>
+                    
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-2">颜色标签</label>
+                        <div id="customColorTagsList" class="flex flex-wrap gap-2 mb-2"></div>
+                        <div class="custom-tag-input">
+                            <input type="text" id="newColorTag" placeholder="添加新颜色标签" maxlength="10">
+                            <button onclick="addCustomTag('color')">添加</button>
+                        </div>
+                    </div>
+                    
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-2">季节标签</label>
+                        <div id="customSeasonTagsList" class="flex flex-wrap gap-2 mb-2"></div>
+                        <div class="custom-tag-input">
+                            <input type="text" id="newSeasonTag" placeholder="添加新季节标签" maxlength="10">
+                            <button onclick="addCustomTag('season')">添加</button>
+                        </div>
+                    </div>
+                    
+                    <div>
+                        <label class="block text-sm font-medium text-gray-700 mb-2">自定义分类标签</label>
+                        <div id="customCustomTagsList" class="flex flex-wrap gap-2 mb-2"></div>
+                        <div class="custom-tag-input">
+                            <input type="text" id="newCustomTag" placeholder="添加自定义标签" maxlength="10">
+                            <button onclick="addCustomTag('custom')">添加</button>
+                        </div>
+                    </div>
+                </div>
+                
+                <div class="mt-6 flex justify-end">
+                    <button onclick="hideCustomTagsModal()" class="px-4 py-2 bg-gray-100 text-gray-700 rounded-lg hover:bg-gray-200 transition-colors">
+                        完成
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 手动抠图边缘调整模态框 -->
+    <div id="maskEditorModal" class="fixed inset-0 bg-black bg-opacity-90 hidden z-50">
+        <div class="flex flex-col h-full">
+            <div class="bg-white p-4 flex justify-between items-center border-b">
+                <h3 class="text-lg font-semibold text-gray-900">手动调整抠图边缘</h3>
+                <button onclick="hideMaskEditor()" class="text-gray-400 hover:text-gray-600">
+                    <i class="fas fa-times"></i>
+                </button>
+            </div>
+            
+            <div class="flex-1 bg-gray-900 p-4 flex items-center justify-center">
+                <div id="maskEditorViewport" class="mask-editor-canvas-wrap bg-checkerboard rounded-lg shadow-lg">
+                    <div class="relative">
+                        <canvas id="maskEditorCanvas" class="mask-editor-canvas"></canvas>
+                        <div id="maskEditorOverlay" class="absolute inset-0 pointer-events-none"></div>
+                    </div>
+                </div>
+            </div>
+            
+            <div class="bg-white p-4 border-t">
+                <div class="mask-editor-tools">
+                    <button onclick="setMaskTool('pan')" id="panToolBtn" class="mask-tool-btn">
+                        <i class="fas fa-hand-paper"></i> 平移
+                    </button>
+                    <button onclick="setMaskTool('add')" id="addToolBtn" class="mask-tool-btn active">
+                        <i class="fas fa-plus"></i> 添加
+                    </button>
+                    <button onclick="setMaskTool('remove')" id="removeToolBtn" class="mask-tool-btn">
+                        <i class="fas fa-minus"></i> 移除
+                    </button>
+                    <button onclick="setMaskTool('brush')" id="brushToolBtn" class="mask-tool-btn">
+                        <i class="fas fa-paint-brush"></i> 画笔
+                    </button>
+                    <button onclick="setMaskTool('eraser')" id="eraserToolBtn" class="mask-tool-btn">
+                        <i class="fas fa-eraser"></i> 橡皮
+                    </button>
+                    <div class="flex items-center gap-2 ml-auto">
+                        <button onclick="zoomMaskEditor(1.25)" class="mask-tool-btn" title="放大">+</button>
+                        <button onclick="zoomMaskEditor(0.8)" class="mask-tool-btn" title="缩小">-</button>
+                        <button onclick="resetMaskZoom()" class="mask-tool-btn" title="重置缩放">1:1</button>
+                    </div>
+                </div>
+                
+                <div class="mb-4">
+                    <label class="block text-sm font-medium text-gray-700 mb-2">画笔大小</label>
+                    <input type="range" id="brushSizeSlider" class="brush-size-slider" min="5" max="50" value="15">
+                    <div class="flex justify-between text-xs text-gray-500 mt-1">
+                        <span>小</span>
+                        <span id="brushSizeValue">15px</span>
+                        <span>大</span>
+                    </div>
+                </div>
+
+                <div class="mb-4">
+                    <label class="block text-sm font-medium text-gray-700 mb-2">边缘羽化（柔和程度）</label>
+                    <input type="range" id="featherSlider" class="brush-size-slider" min="0" max="20" value="4">
+                    <div class="flex justify-between text-xs text-gray-500 mt-1">
+                        <span>0</span>
+                        <span id="featherValue">4px</span>
+                        <span>20</span>
+                    </div>
+                </div>
+                
+                <div class="flex justify-between items-center">
+                    <div class="flex space-x-2">
+                        <button onclick="undoMaskEdit()" class="px-3 py-2 bg-gray-100 text-gray-700 rounded-lg hover:bg-gray-200 transition-colors">
+                            <i class="fas fa-undo"></i> 撤销
+                        </button>
+                        <button onclick="redoMaskEdit()" class="px-3 py-2 bg-gray-100 text-gray-700 rounded-lg hover:bg-gray-200 transition-colors">
+                            <i class="fas fa-redo"></i> 重做
+                        </button>
+                    </div>
+                    <div class="flex space-x-2">
+                        <button onclick="resetMask()" class="px-4 py-2 bg-gray-100 text-gray-700 rounded-lg hover:bg-gray-200 transition-colors">
+                            重置
+                        </button>
+                        <button onclick="applyMaskEdit()" class="px-6 py-2 bg-primary text-white rounded-lg hover:bg-blue-700 transition-colors">
+                            应用修改
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Global variables
+        let currentUpload = null;
+        let selectedTags = {};
+        let closet = JSON.parse(localStorage.getItem('closet') || '[]');
+        let savedOutfits = JSON.parse(localStorage.getItem('savedOutfits') || '[]');
+        let canvasItems = [];
+        let isDragging = false;
+        let draggedItem = null;
+        
+        // PWA variables
+        let deferredPrompt = null;
+        let isOnline = navigator.onLine;
+        let customTags = JSON.parse(localStorage.getItem('customTags') || '{}');
+        let selectedTagColor = '#3B82F6';
+        let segmentationModel = null;
+        let maskEditorHistory = [];
+        let maskEditorHistoryIndex = -1;
+        let isSegmenting = false;
+        let maskViewScale = 1;
+        let isPanningViewport = false;
+        let panStartX = 0;
+        let panStartY = 0;
+        let panStartScrollLeft = 0;
+        let panStartScrollTop = 0;
+        let pinchStartDist = null;
+        let pinchStartScale = 1;
+        let maskDirty = true;
+        let featherCacheRadius = -1;
+        let featherCacheAlpha = null;
+        
+        // 筛选相关变量
+        let activeFilters = {
+            category: null,
+            tags: []
+        };
+
+        // Initialize
+        document.addEventListener('DOMContentLoaded', function() {
+            // Register Service Worker
+            registerServiceWorker();
+            
+            // Setup PWA install prompt
+            setupInstallPrompt();
+            
+            // Setup offline detection
+            setupOfflineDetection();
+            
+            // 全手动抠图：不自动抠图/不加载模型
+            
+            // Update displays
+            updateClosetDisplay();
+            updateLibraries();
+            updateSavedOutfits();
+            updateCustomTagsDisplay();
+            updateUploadPageCustomTags();
+        });
+
+        // PWA Functions
+        function registerServiceWorker() {
+            if (!('serviceWorker' in navigator)) return;
+            navigator.serviceWorker.register('/sw.js')
+                .then(registration => {
+                    console.log('ServiceWorker 注册成功:', registration);
+                })
+                .catch(error => {
+                    console.log('ServiceWorker 注册失败:', error);
+                });
+        }
+
+        function setProcessedPreview(html) {
+            const container = document.getElementById('processedImage');
+            container.innerHTML = html;
+        }
+
+        function setProcessedLoading() {
+            setProcessedPreview(`<div class="loading-spinner w-8 h-8"></div>
+                <button onclick="showMaskEditor()" class="absolute top-2 right-2 px-3 py-1 bg-primary text-white rounded text-sm hover:bg-blue-700 transition-colors opacity-0 hover:opacity-100">
+                    <i class="fas fa-edit mr-1"></i>手动调整
+                </button>`);
+        }
+
+        // 已关闭自动抠图（全手动抠图）
+
+        // Navigation
+        function showSection(section) {
+            // Hide all sections
+            document.querySelectorAll('.section').forEach(s => s.classList.add('hidden'));
+            
+            // Show selected section
+            const sectionMap = {
+                'upload': 'uploadSection',
+                'closet': 'closetSection',
+                'styling': 'stylingSection',
+                'saved': 'savedSection'
+            };
+            
+            document.getElementById(sectionMap[section]).classList.remove('hidden');
+        }
+
+        function toggleMobileMenu() {
+            const menu = document.getElementById('mobileMenu');
+            menu.classList.toggle('hidden');
+        }
+
+        // File upload handling
+        function handleFileUpload(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+
+            if (file.size > 5 * 1024 * 1024) {
+                alert('文件大小不能超过5MB');
+                return;
+            }
+
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                const img = new Image();
+                img.onload = async function() {
+                    currentUpload = {
+                        original: e.target.result,
+                        width: img.width,
+                        height: img.height
+                    };
+                    
+                    document.getElementById('originalImage').src = e.target.result;
+                    document.getElementById('uploadPreview').classList.remove('hidden');
+
+                    // 全手动抠图：默认显示原图（棋盘格背景表示“可变成透明”）
+                    currentUpload.processed = null;
+                    setProcessedPreview(`<img src="${e.target.result}" class="w-full h-full object-contain rounded-lg">`);
+                };
+                img.src = e.target.result;
+            };
+            reader.readAsDataURL(file);
+        }
+
+        function cancelUpload() {
+            document.getElementById('uploadPreview').classList.add('hidden');
+            document.getElementById('fileInput').value = '';
+            currentUpload = null;
+            selectedTags = {};
+
+            document.getElementById('processedImage').innerHTML =
+                `<div class="loading-spinner w-8 h-8"></div>
+                 <button onclick="showMaskEditor()" class="absolute top-2 right-2 px-3 py-1 bg-primary text-white rounded text-sm hover:bg-blue-700 transition-colors opacity-0 hover:opacity-100">
+                     <i class="fas fa-edit mr-1"></i>手动调整
+                 </button>`;
+            
+            // Reset tag buttons
+            document.querySelectorAll('.tag').forEach(tag => {
+                tag.classList.remove('ring-2', 'ring-primary');
+            });
+        }
+
+        function selectTag(e, category, value) {
+            if (!selectedTags[category]) {
+                selectedTags[category] = [];
+            }
+            
+            const index = selectedTags[category].indexOf(value);
+            if (index > -1) {
+                selectedTags[category].splice(index, 1);
+            } else {
+                selectedTags[category].push(value);
+            }
+            
+            // Update UI
+            const el = e && e.currentTarget ? e.currentTarget : (e && e.target ? e.target : null);
+            if (el && el.classList) {
+                el.classList.toggle('ring-2');
+                el.classList.toggle('ring-primary');
+            }
+        }
+
+        function saveClothing() {
+            if (!currentUpload) return;
+            
+            if (Object.keys(selectedTags).length === 0) {
+                alert('请至少选择一个标签');
+                return;
+            }
+
+            const clothing = {
+                id: Date.now(),
+                image: currentUpload.processed || currentUpload.original,
+                tags: selectedTags,
+                uploadTime: new Date().toISOString()
+            };
+
+            closet.push(clothing);
+            localStorage.setItem('closet', JSON.stringify(closet));
+            
+            alert('衣服已保存到衣橱！');
+            cancelUpload();
+            updateClosetDisplay();
+            updateLibraries();
+        }
+
+        // Closet management
+        function updateClosetDisplay() {
+            const grid = document.getElementById('closetGrid');
+            const emptyMsg = document.getElementById('emptyCloset');
+            
+            if (closet.length === 0) {
+                grid.innerHTML = '';
+                emptyMsg.classList.remove('hidden');
+                return;
+            }
+            
+            emptyMsg.classList.add('hidden');
+            grid.innerHTML = closet.map(item => `
+                <div class="clothing-item glass-card rounded-xl p-3 cursor-pointer" onclick="viewClothingItem(${item.id})">
+                    <img src="${item.image}" class="w-full h-32 object-cover rounded-lg mb-2">
+                    <div class="space-x-1">
+                        ${Object.values(item.tags).flat().slice(0, 2).map(tag => 
+                            `<span class="inline-block px-2 py-1 bg-blue-100 text-blue-800 rounded text-xs">${tag}</span>`
+                        ).join('')}
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        function filterCloset(filterType, value) {
+            // 更新筛选器状态
+            if (filterType === 'all') {
+                activeFilters.category = null;
+                activeFilters.tags = [];
+            } else if (filterType === 'category') {
+                activeFilters.category = value;
+            } else if (filterType === 'tag') {
+                const index = activeFilters.tags.indexOf(value);
+                if (index > -1) {
+                    activeFilters.tags.splice(index, 1);
+                } else {
+                    activeFilters.tags.push(value);
+                }
+            }
+            
+            // 更新UI状态
+            updateFilterUI();
+            
+            // 执行筛选
+            performFilter();
+        }
+
+        function updateFilterUI() {
+            // 更新分类筛选按钮状态
+            document.querySelectorAll('.tag-filter').forEach(btn => {
+                btn.classList.remove('active');
+                const filterValue = btn.dataset.filter;
+                if (filterValue === 'all' && !activeFilters.category && activeFilters.tags.length === 0) {
+                    btn.classList.add('active');
+                } else if (filterValue === activeFilters.category) {
+                    btn.classList.add('active');
+                }
+            });
+            
+            // 更新选中标签显示
+            updateSelectedTagsDisplay();
+        }
+
+        function updateSelectedTagsDisplay() {
+            const container = document.getElementById('selectedTagsDisplay');
+            if (activeFilters.tags.length === 0) {
+                container.innerHTML = '<span class="text-gray-400 text-sm">暂无选择标签</span>';
+                return;
+            }
+            
+            container.innerHTML = activeFilters.tags.map(tag => `
+                <span class="inline-flex items-center px-3 py-1 bg-blue-100 text-blue-800 rounded-full text-sm">
+                    ${tag}
+                    <button onclick="filterCloset('tag', '${tag}')" class="ml-2 text-blue-600 hover:text-blue-800">
+                        <i class="fas fa-times text-xs"></i>
+                    </button>
+                </span>
+            `).join('');
+        }
+
+        function performFilter() {
+            let filtered = closet;
+            
+            // 按分类筛选
+            if (activeFilters.category) {
+                filtered = filtered.filter(item => 
+                    Object.values(item.tags).flat().includes(activeFilters.category)
+                );
+            }
+            
+            // 按标签筛选
+            if (activeFilters.tags.length > 0) {
+                filtered = filtered.filter(item => {
+                    const itemTags = Object.values(item.tags).flat();
+                    return activeFilters.tags.every(tag => itemTags.includes(tag));
+                });
+            }
+            
+            updateClosetDisplay(filtered);
+        }
+
+        function updateAvailableTags() {
+            const allTags = new Set();
+            closet.forEach(item => {
+                Object.values(item.tags).flat().forEach(tag => {
+                    allTags.add(tag);
+                });
+            });
+            
+            const availableTags = Array.from(allTags).filter(tag => 
+                !activeFilters.tags.includes(tag) && 
+                (activeFilters.category ? true : !['上衣', '裤子', '裙子', '外套'].includes(tag))
+            );
+            
+            const container = document.getElementById('availableTagsList');
+            if (availableTags.length === 0) {
+                container.innerHTML = '<span class="text-gray-400 text-sm">暂无可选标签</span>';
+                return;
+            }
+            
+            container.innerHTML = availableTags.slice(0, 12).map(tag => `
+                <button onclick="filterCloset('tag', '${tag}')" 
+                        class="px-3 py-1 bg-gray-100 text-gray-700 rounded-full text-sm hover:bg-gray-200 transition-colors">
+                    ${tag}
+                </button>
+            `).join('');
+        }
+
+        function updateClosetDisplay(filteredCloset = null) {
+            const displayCloset = filteredCloset || closet;
+            const grid = document.getElementById('closetGrid');
+            const emptyMsg = document.getElementById('emptyCloset');
+            
+            if (displayCloset.length === 0) {
+                grid.innerHTML = '';
+                emptyMsg.classList.remove('hidden');
+                return;
+            }
+            
+            emptyMsg.classList.add('hidden');
+            grid.innerHTML = displayCloset.map(item => `
+                <div class="clothing-item glass-card rounded-xl p-3 cursor-pointer" 
+                     onclick="viewClothingItem(${item.id})"
+                     oncontextmenu="return showClothingContextMenu(event, ${item.id})">
+                    <img src="${item.image}" class="w-full h-32 object-cover rounded-lg mb-2">
+                    <div class="space-x-1 mb-2">
+                        ${Object.values(item.tags).flat().slice(0, 2).map(tag => 
+                            `<span class="inline-block px-2 py-1 bg-blue-100 text-blue-800 rounded text-xs">${tag}</span>`
+                        ).join('')}
+                    </div>
+                    <p class="text-xs text-gray-500">${new Date(item.uploadTime).toLocaleDateString()}</p>
+                </div>
+            `).join('');
+            
+            // 更新可用标签
+            updateAvailableTags();
+        }
+
+        function showClothingContextMenu(event, id) {
+            event.preventDefault();
+            
+            const item = closet.find(c => c.id === id);
+            if (!item) return false;
+            
+            // 简单的确认对话框
+            if (confirm(`要删除这件衣服吗？\n\n标签：${Object.values(item.tags).flat().join(', ')}`)) {
+                deleteClothingItem(id);
+            }
+            
+            return false;
+        }
+
+        function deleteClothingItem(id) {
+            if (!confirm('确定要删除这件衣服吗？')) return;
+            
+            closet = closet.filter(item => item.id !== id);
+            localStorage.setItem('closet', JSON.stringify(closet));
+            updateClosetDisplay();
+            updateLibraries();
+        }
+
+        function viewClothingItem(id) {
+            const item = closet.find(c => c.id === id);
+            if (!item) return;
+            
+            // 显示详细信息
+            const tags = Object.values(item.tags).flat();
+            const categories = Object.keys(item.tags);
+            
+            alert(`衣物详情：\n类型：${categories.join(', ')}\n标签：${tags.join(', ')}\n上传时间：${new Date(item.uploadTime).toLocaleDateString()}`);
+        }
+
+        function updateLibraries() {
+            const tops = closet.filter(item => Object.values(item.tags).flat().includes('上衣'));
+            const bottoms = closet.filter(item => Object.values(item.tags).flat().includes('裤子') || Object.values(item.tags).flat().includes('裙子'));
+            const others = closet.filter(item => 
+                !Object.values(item.tags).flat().includes('上衣') && 
+                !Object.values(item.tags).flat().includes('裤子') && 
+                !Object.values(item.tags).flat().includes('裙子')
+            );
+            
+            document.getElementById('topsLibrary').innerHTML = tops.map(item => `
+                <div class="clothing-item" draggable="true" ondragstart="dragStart(event, ${item.id})" ondblclick="addToCanvas(${item.id})">
+                    <img src="${item.image}" class="w-full h-20 object-cover rounded-lg">
+                </div>
+            `).join('');
+            
+            document.getElementById('bottomsLibrary').innerHTML = bottoms.map(item => `
+                <div class="clothing-item" draggable="true" ondragstart="dragStart(event, ${item.id})" ondblclick="addToCanvas(${item.id})">
+                    <img src="${item.image}" class="w-full h-20 object-cover rounded-lg">
+                </div>
+            `).join('');
+            
+            document.getElementById('othersLibrary').innerHTML = others.map(item => `
+                <div class="clothing-item" draggable="true" ondragstart="dragStart(event, ${item.id})" ondblclick="addToCanvas(${item.id})">
+                    <img src="${item.image}" class="w-full h-20 object-cover rounded-lg">
+                </div>
+            `).join('');
+        }
+
+        function dragStart(event, id) {
+            draggedItem = id;
+            event.dataTransfer.effectAllowed = 'copy';
+        }
+
+        function getClothingZIndex(clothing) {
+            const tags = clothing && clothing.tags ? Object.values(clothing.tags).flat() : [];
+            const isTop = tags.includes('上衣') || tags.includes('外套');
+            const isBottom = tags.includes('裤子') || tags.includes('裙子');
+            if (isTop) return 30;
+            if (isBottom) return 10;
+            return 20;
+        }
+
+        function addToCanvas(id) {
+            const item = closet.find(c => c.id === id);
+            if (!item) return;
+            
+            const canvas = document.getElementById('stylingCanvas');
+            const canvasRect = canvas.getBoundingClientRect();
+            
+            // Determine position based on type
+            let yPosition = 50; // default
+            if (Object.values(item.tags).flat().includes('上衣')) {
+                yPosition = 50; // top
+            } else if (Object.values(item.tags).flat().includes('裤子') || Object.values(item.tags).flat().includes('裙子')) {
+                yPosition = 300; // bottom
+            }
+            
+            const canvasItem = {
+                id: Date.now(),
+                clothingId: id,
+                image: item.image,
+                x: Math.random() * (canvasRect.width - 100),
+                y: yPosition,
+                width: 100,
+                height: 120,
+                z: getClothingZIndex(item)
+            };
+            
+            canvasItems.push(canvasItem);
+            renderCanvas();
+        }
+
+        function renderCanvas() {
+            const canvas = document.getElementById('stylingCanvas');
+            
+            if (canvasItems.length === 0) {
+                canvas.innerHTML = `
+                    <div class="absolute inset-0 flex items-center justify-center text-gray-400">
+                        <div class="text-center">
+                            <i class="fas fa-mouse-pointer text-4xl mb-2"></i>
+                            <p>从左侧拖拽衣服到这里</p>
+                            <p class="text-sm">上衣会自动置顶，裤子置底</p>
+                        </div>
+                    </div>
+                `;
+                return;
+            }
+            
+            const sortedItems = [...canvasItems].sort((a, b) => {
+                const za = (a.z ?? 20);
+                const zb = (b.z ?? 20);
+                if (za !== zb) return za - zb;
+                return a.id - b.id;
+            });
+
+            canvas.innerHTML = sortedItems.map(item => `
+                <div class="canvas-item" style="
+                    left: ${item.x}px; 
+                    top: ${item.y}px; 
+                    width: ${item.width}px; 
+                    height: ${item.height}px;
+                    z-index: ${item.z ?? 20};
+                " onmousedown="startDrag(event, ${item.id})">
+                    <img src="${item.image}" class="w-full h-full object-contain">
+                    <button onclick="removeCanvasItem(${item.id})" class="
+                        absolute -top-2 -right-2 w-6 h-6 bg-red-500 text-white rounded-full 
+                        text-xs hover:bg-red-600 transition-colors
+                    ">
+                        <i class="fas fa-times"></i>
+                    </button>
+                </div>
+            `).join('');
+        }
+
+        function startDrag(event, id) {
+            event.preventDefault();
+            const item = canvasItems.find(i => i.id === id);
+            if (!item) return;
+            
+            const canvas = document.getElementById('stylingCanvas');
+            const canvasRect = canvas.getBoundingClientRect();
+            
+            const startX = event.clientX - canvasRect.left - item.x;
+            const startY = event.clientY - canvasRect.top - item.y;
+            
+            function drag(event) {
+                item.x = event.clientX - canvasRect.left - startX;
+                item.y = event.clientY - canvasRect.top - startY;
+                
+                // Keep within bounds
+                item.x = Math.max(0, Math.min(item.x, canvasRect.width - item.width));
+                item.y = Math.max(0, Math.min(item.y, canvasRect.height - item.height));
+                
+                renderCanvas();
+            }
+            
+            function stopDrag() {
+                document.removeEventListener('mousemove', drag);
+                document.removeEventListener('mouseup', stopDrag);
+            }
+            
+            document.addEventListener('mousemove', drag);
+            document.addEventListener('mouseup', stopDrag);
+        }
+
+        function removeCanvasItem(id) {
+            canvasItems = canvasItems.filter(item => item.id !== id);
+            renderCanvas();
+        }
+
+        function clearCanvas() {
+            canvasItems = [];
+            renderCanvas();
+        }
+
+        function saveOutfit() {
+            if (canvasItems.length === 0) {
+                alert('请先添加一些衣服到画布');
+                return;
+            }
+            
+            const outfit = {
+                id: Date.now(),
+                name: `搭配 ${savedOutfits.length + 1}`,
+                items: [...canvasItems],
+                createdAt: new Date().toISOString()
+            };
+            
+            savedOutfits.push(outfit);
+            localStorage.setItem('savedOutfits', JSON.stringify(savedOutfits));
+            
+            alert('搭配已保存！');
+            updateSavedOutfits();
+        }
+
+        function updateSavedOutfits() {
+            const container = document.getElementById('savedOutfits');
+            const emptyMsg = document.getElementById('emptySaved');
+            
+            if (savedOutfits.length === 0) {
+                container.innerHTML = '';
+                emptyMsg.classList.remove('hidden');
+                return;
+            }
+            
+            emptyMsg.classList.add('hidden');
+            container.innerHTML = savedOutfits.map(outfit => `
+                <div class="glass-card rounded-xl p-4">
+                    <div class="relative h-48 bg-gradient-to-br from-gray-100 to-gray-200 rounded-lg mb-3 overflow-hidden">
+                        ${outfit.items.map(item => `
+                            <img src="${item.image}" class="absolute object-contain"
+                                style="left: ${item.x * 0.5}px; top: ${item.y * 0.5}px; 
+                                       width: ${item.width * 0.5}px; height: ${item.height * 0.5}px;">
+                        `).join('')}
+                    </div>
+                    <h4 class="font-medium text-gray-900 mb-2">${outfit.name}</h4>
+                    <p class="text-sm text-gray-500 mb-3">${new Date(outfit.createdAt).toLocaleDateString()}</p>
+                    <div class="flex space-x-2">
+                        <button onclick="loadOutfit(${outfit.id})" class="flex-1 px-3 py-1 bg-primary text-white rounded text-sm hover:bg-blue-700">
+                            加载
+                        </button>
+                        <button onclick="deleteOutfit(${outfit.id})" class="px-3 py-1 bg-red-500 text-white rounded text-sm hover:bg-red-600">
+                            <i class="fas fa-trash"></i>
+                        </button>
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        function loadOutfit(id) {
+            const outfit = savedOutfits.find(o => o.id === id);
+            if (!outfit) return;
+            
+            canvasItems = outfit.items.map(item => ({...item}));
+            renderCanvas();
+            showSection('styling');
+        }
+
+        function deleteOutfit(id) {
+            if (!confirm('确定要删除这个搭配吗？')) return;
+            
+            savedOutfits = savedOutfits.filter(o => o.id !== id);
+            localStorage.setItem('savedOutfits', JSON.stringify(savedOutfits));
+            updateSavedOutfits();
+        }
+
+        // Quick actions
+        function autoMatch() {
+            const tops = closet.filter(item => Object.values(item.tags).flat().includes('上衣'));
+            const bottoms = closet.filter(item => 
+                Object.values(item.tags).flat().includes('裤子') || 
+                Object.values(item.tags).flat().includes('裙子')
+            );
+            
+            if (tops.length === 0 || bottoms.length === 0) {
+                alert('需要至少一件上衣和一件下装才能智能匹配');
+                return;
+            }
+            
+            clearCanvas();
+            
+            // Add random top
+            const randomTop = tops[Math.floor(Math.random() * tops.length)];
+            addToCanvas(randomTop.id);
+            
+            // Add random bottom
+            setTimeout(() => {
+                const randomBottom = bottoms[Math.floor(Math.random() * bottoms.length)];
+                addToCanvas(randomBottom.id);
+            }, 300);
+        }
+
+        function randomOutfit() {
+            if (closet.length === 0) {
+                alert('衣橱是空的，先上传一些衣服吧');
+                return;
+            }
+            
+            clearCanvas();
+            
+            // Add 2-4 random items
+            const numItems = Math.floor(Math.random() * 3) + 2;
+            const shuffled = [...closet].sort(() => 0.5 - Math.random());
+            const selected = shuffled.slice(0, Math.min(numItems, closet.length));
+            
+            selected.forEach((item, index) => {
+                setTimeout(() => addToCanvas(item.id), index * 200);
+            });
+        }
+
+        function toggleCanvasGrid() {
+            const canvas = document.getElementById('stylingCanvas');
+            canvas.classList.toggle('bg-grid');
+        }
+
+        // Drag and drop for canvas
+        document.getElementById('stylingCanvas').addEventListener('dragover', function(e) {
+            e.preventDefault();
+            e.dataTransfer.dropEffect = 'copy';
+        });
+
+        document.getElementById('stylingCanvas').addEventListener('drop', function(e) {
+            e.preventDefault();
+            if (draggedItem) {
+                addToCanvas(draggedItem);
+                draggedItem = null;
+            }
+        });
+
+        // 自定义标签管理功能
+        function showCustomTagsModal() {
+            document.getElementById('customTagsModal').classList.remove('hidden');
+            updateCustomTagsDisplay();
+        }
+
+        function hideCustomTagsModal() {
+            document.getElementById('customTagsModal').classList.add('hidden');
+        }
+
+        function addCustomTag(category) {
+            const input = document.getElementById(`new${category.charAt(0).toUpperCase() + category.slice(1)}Tag`);
+            const tagName = input.value.trim();
+            
+            if (!tagName) {
+                alert('请输入标签名称');
+                return;
+            }
+            
+            if (!customTags[category]) {
+                customTags[category] = [];
+            }
+            
+            if (customTags[category].includes(tagName)) {
+                alert('该标签已存在');
+                return;
+            }
+            
+            customTags[category].push(tagName);
+            localStorage.setItem('customTags', JSON.stringify(customTags));
+            
+            input.value = '';
+            updateCustomTagsDisplay();
+            updateUploadPageCustomTags();
+        }
+
+        function removeCustomTag(category, tagName) {
+            if (!customTags[category]) return;
+            
+            const index = customTags[category].indexOf(tagName);
+            if (index > -1) {
+                customTags[category].splice(index, 1);
+                localStorage.setItem('customTags', JSON.stringify(customTags));
+                updateCustomTagsDisplay();
+                updateUploadPageCustomTags();
+            }
+        }
+
+        function updateCustomTagsDisplay() {
+            const categories = ['type', 'sleeve', 'color', 'season', 'custom'];
+            
+            categories.forEach(category => {
+                const container = document.getElementById(`custom${category.charAt(0).toUpperCase() + category.slice(1)}TagsList`);
+                if (!container) return;
+                
+                const tags = customTags[category] || [];
+                container.innerHTML = tags.map(tag => `
+                    <div class="custom-tag-item">
+                        ${tag}
+                        <span class="remove-tag" onclick="removeCustomTag('${category}', '${tag}')">×</span>
+                    </div>
+                `).join('');
+            });
+        }
+
+        function updateUploadPageCustomTags() {
+            const categories = ['type', 'sleeve', 'color', 'season'];
+            
+            categories.forEach(category => {
+                const container = document.getElementById(`custom${category.charAt(0).toUpperCase() + category.slice(1)}Tags`);
+                if (!container) return;
+                
+                const tags = customTags[category] || [];
+                container.innerHTML = tags.map(tag => `
+                    <button onclick="selectTag(event, '${category}', '${tag}')" class="tag px-3 py-1 bg-purple-100 text-purple-800 rounded-full text-sm hover:bg-purple-200">
+                        ${tag}
+                    </button>
+                `).join('');
+            });
+        }
+
+        // 手动抠图边缘调整功能
+        function showMaskEditor() {
+            if (!currentUpload) {
+                alert('请先上传图片');
+                return;
+            }
+            
+            document.getElementById('maskEditorModal').classList.remove('hidden');
+            initializeMaskEditor();
+        }
+
+        function hideMaskEditor() {
+            document.getElementById('maskEditorModal').classList.add('hidden');
+        }
+
+        function initializeMaskEditor() {
+            const canvas = document.getElementById('maskEditorCanvas');
+            const ctx = canvas.getContext('2d');
+            const img = new Image();
+            
+            img.onload = function() {
+                // 设置画布尺寸
+                canvas.width = Math.min(img.width, 800);
+                canvas.height = Math.min(img.height, 600);
+                
+                // 绘制图片
+                ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+                
+                // 初始化遮罩数据
+                const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+                window.maskData = new Uint8ClampedArray(canvas.width * canvas.height);
+                window.maskData.fill(255);
+                maskDirty = true;
+                
+                // 保存初始状态到历史记录
+                saveMaskHistory();
+                redrawMaskEditor();
+                resetMaskZoom();
+            };
+            
+            img.src = currentUpload.original;
+        }
+
+        function setMaskTool(tool) {
+            window.currentMaskTool = tool;
+            
+            // 更新按钮状态
+            document.querySelectorAll('.mask-tool-btn').forEach(btn => {
+                btn.classList.remove('active');
+            });
+            
+            const activeBtn = document.getElementById(tool + 'ToolBtn');
+            if (activeBtn) {
+                activeBtn.classList.add('active');
+            }
+        }
+
+        function getFeatherRadius() {
+            const el = document.getElementById('featherSlider');
+            const v = el ? parseInt(el.value, 10) : 0;
+            return Number.isFinite(v) ? v : 0;
+        }
+
+        function clamp(v, min, max) {
+            return Math.max(min, Math.min(max, v));
+        }
+
+        function boxBlur1DHorizontal(src, dst, w, h, r) {
+            const windowSize = r * 2 + 1;
+            for (let y = 0; y < h; y++) {
+                let sum = 0;
+                const row = y * w;
+                for (let i = -r; i <= r; i++) {
+                    const x = clamp(i, 0, w - 1);
+                    sum += src[row + x];
+                }
+                for (let x = 0; x < w; x++) {
+                    dst[row + x] = Math.round(sum / windowSize);
+                    const xRemove = clamp(x - r, 0, w - 1);
+                    const xAdd = clamp(x + r + 1, 0, w - 1);
+                    sum += src[row + xAdd] - src[row + xRemove];
+                }
+            }
+        }
+
+        function boxBlur1DVertical(src, dst, w, h, r) {
+            const windowSize = r * 2 + 1;
+            for (let x = 0; x < w; x++) {
+                let sum = 0;
+                for (let i = -r; i <= r; i++) {
+                    const y = clamp(i, 0, h - 1);
+                    sum += src[y * w + x];
+                }
+                for (let y = 0; y < h; y++) {
+                    dst[y * w + x] = Math.round(sum / windowSize);
+                    const yRemove = clamp(y - r, 0, h - 1);
+                    const yAdd = clamp(y + r + 1, 0, h - 1);
+                    sum += src[yAdd * w + x] - src[yRemove * w + x];
+                }
+            }
+        }
+
+        function getFeatheredAlpha(width, height) {
+            const r = getFeatherRadius();
+            if (!window.maskData) return null;
+            if (r <= 0) return window.maskData;
+
+            if (!maskDirty && featherCacheAlpha && featherCacheRadius === r) {
+                return featherCacheAlpha;
+            }
+
+            // Limit radius for preview performance if very large canvas
+            const rr = clamp(r, 0, 20);
+            const src = new Uint8ClampedArray(window.maskData);
+            const tmp = new Uint8ClampedArray(src.length);
+            const out = new Uint8ClampedArray(src.length);
+            boxBlur1DHorizontal(src, tmp, width, height, rr);
+            boxBlur1DVertical(tmp, out, width, height, rr);
+
+            featherCacheAlpha = out;
+            featherCacheRadius = r;
+            maskDirty = false;
+            return out;
+        }
+
+        function updateMaskViewportScale() {
+            const canvas = document.getElementById('maskEditorCanvas');
+            if (!canvas) return;
+            const s = maskViewScale;
+            canvas.style.width = Math.round(canvas.width * s) + 'px';
+            canvas.style.height = Math.round(canvas.height * s) + 'px';
+        }
+
+        function zoomMaskEditor(multiplier) {
+            maskViewScale = clamp(maskViewScale * multiplier, 0.5, 6);
+            updateMaskViewportScale();
+        }
+
+        function resetMaskZoom() {
+            maskViewScale = 1;
+            updateMaskViewportScale();
+            const viewport = document.getElementById('maskEditorViewport');
+            if (viewport) {
+                viewport.scrollLeft = 0;
+                viewport.scrollTop = 0;
+            }
+        }
+
+        function saveMaskHistory() {
+            if (!window.maskData) return;
+            
+            // 保存当前状态
+            const currentState = new Uint8ClampedArray(window.maskData);
+            
+            // 移除当前索引之后的历史记录
+            maskEditorHistory = maskEditorHistory.slice(0, maskEditorHistoryIndex + 1);
+            
+            // 添加新状态
+            maskEditorHistory.push(currentState);
+            maskEditorHistoryIndex++;
+            
+            // 限制历史记录数量
+            if (maskEditorHistory.length > 20) {
+                maskEditorHistory.shift();
+                maskEditorHistoryIndex--;
+            }
+        }
+
+        function undoMaskEdit() {
+            if (maskEditorHistoryIndex > 0) {
+                maskEditorHistoryIndex--;
+                window.maskData = new Uint8ClampedArray(maskEditorHistory[maskEditorHistoryIndex]);
+                maskDirty = true;
+                redrawMaskEditor();
+            }
+        }
+
+        function redoMaskEdit() {
+            if (maskEditorHistoryIndex < maskEditorHistory.length - 1) {
+                maskEditorHistoryIndex++;
+                window.maskData = new Uint8ClampedArray(maskEditorHistory[maskEditorHistoryIndex]);
+                maskDirty = true;
+                redrawMaskEditor();
+            }
+        }
+
+        function redrawMaskEditor() {
+            const canvas = document.getElementById('maskEditorCanvas');
+            const ctx = canvas.getContext('2d');
+            
+            // 重新绘制图片
+            const img = new Image();
+            img.onload = function() {
+                ctx.clearRect(0, 0, canvas.width, canvas.height);
+                ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+                
+                // 应用遮罩效果
+                applyMaskEffect(ctx, canvas.width, canvas.height);
+            };
+            img.src = currentUpload.original;
+        }
+
+        function applyMaskEffect(ctx, width, height) {
+            if (!window.maskData) return;
+            
+            const imageData = ctx.getImageData(0, 0, width, height);
+            const data = imageData.data;
+            const alpha = getFeatheredAlpha(width, height) || window.maskData;
+            
+            for (let i = 0; i < alpha.length; i++) {
+                const pixelIndex = i * 4;
+                data[pixelIndex + 3] = alpha[i];
+            }
+            
+            ctx.putImageData(imageData, 0, 0);
+        }
+
+        function resetMask() {
+            if (!window.maskData) return;
+            
+            // 重置遮罩数据
+            window.maskData.fill(255);
+            maskDirty = true;
+            saveMaskHistory();
+            redrawMaskEditor();
+        }
+
+        function applyMaskEdit() {
+            if (!window.maskData || !currentUpload) return;
+            
+            // 应用遮罩修改到当前上传
+            const canvas = document.getElementById('maskEditorCanvas');
+            const processedImage = canvas.toDataURL('image/png');
+            
+            // 更新预览
+            document.getElementById('processedImage').innerHTML = 
+                `<img src="${processedImage}" class="w-full h-full object-contain rounded-lg">`;
+            
+            // 更新当前上传数据
+            currentUpload.processed = processedImage;
+            
+            hideMaskEditor();
+            alert('抠图修改已应用！');
+        }
+
+        // 画布交互事件
+        document.addEventListener('DOMContentLoaded', function() {
+            const canvas = document.getElementById('maskEditorCanvas');
+            const viewport = document.getElementById('maskEditorViewport');
+            let isDrawing = false;
+            let lastX = 0;
+            let lastY = 0;
+            
+            canvas.addEventListener('mousedown', startDrawing);
+            canvas.addEventListener('mousemove', draw);
+            canvas.addEventListener('mouseup', stopDrawing);
+            canvas.addEventListener('mouseout', stopDrawing);
+
+            if (viewport) {
+                viewport.addEventListener('mousedown', startViewportPan);
+                viewport.addEventListener('mousemove', moveViewportPan);
+                viewport.addEventListener('mouseup', stopViewportPan);
+                viewport.addEventListener('mouseleave', stopViewportPan);
+                viewport.addEventListener('touchstart', handleViewportTouch, { passive: false });
+                viewport.addEventListener('touchmove', handleViewportTouch, { passive: false });
+                viewport.addEventListener('touchend', handleViewportTouchEnd, { passive: false });
+            }
+            
+            // 触摸支持
+            canvas.addEventListener('touchstart', handleTouch);
+            canvas.addEventListener('touchmove', handleTouch);
+            canvas.addEventListener('touchend', stopDrawing);
+            
+            function startDrawing(e) {
+                if (window.currentMaskTool === 'pan') return;
+                isDrawing = true;
+                [lastX, lastY] = getMousePos(e);
+            }
+            
+            function draw(e) {
+                if (!isDrawing || !window.maskData) return;
+                if (window.currentMaskTool === 'pan') return;
+                
+                const [currentX, currentY] = getMousePos(e);
+                const brushSize = parseInt(document.getElementById('brushSizeSlider').value);
+                
+                // 根据当前工具进行绘制
+                switch (window.currentMaskTool) {
+                    case 'add':
+                        drawMask(currentX, currentY, brushSize, 255);
+                        break;
+                    case 'remove':
+                        drawMask(currentX, currentY, brushSize, 0);
+                        break;
+                    case 'brush':
+                        drawBrush(currentX, currentY, brushSize);
+                        break;
+                    case 'eraser':
+                        drawEraser(currentX, currentY, brushSize);
+                        break;
+                }
+                
+                [lastX, lastY] = [currentX, currentY];
+                maskDirty = true;
+                redrawMaskEditor();
+            }
+            
+            function stopDrawing() {
+                if (isDrawing) {
+                    isDrawing = false;
+                    saveMaskHistory();
+                    maskDirty = true;
+                    redrawMaskEditor();
+                }
+            }
+            
+            function getMousePos(e) {
+                const rect = canvas.getBoundingClientRect();
+                const scaleX = canvas.width / rect.width;
+                const scaleY = canvas.height / rect.height;
+                
+                return [
+                    (e.clientX - rect.left) * scaleX,
+                    (e.clientY - rect.top) * scaleY
+                ];
+            }
+            
+            function handleTouch(e) {
+                e.preventDefault();
+                if (e.touches && e.touches.length > 1) return;
+                const touch = e.touches[0];
+                const mouseEvent = new MouseEvent(e.type === 'touchstart' ? 'mousedown' : 
+                                                 e.type === 'touchmove' ? 'mousemove' : 'mouseup', {
+                    clientX: touch.clientX,
+                    clientY: touch.clientY
+                });
+                canvas.dispatchEvent(mouseEvent);
+            }
+
+            function startViewportPan(e) {
+                if (window.currentMaskTool !== 'pan') return;
+                isPanningViewport = true;
+                panStartX = e.clientX;
+                panStartY = e.clientY;
+                panStartScrollLeft = viewport.scrollLeft;
+                panStartScrollTop = viewport.scrollTop;
+            }
+
+            function moveViewportPan(e) {
+                if (!isPanningViewport) return;
+                const dx = e.clientX - panStartX;
+                const dy = e.clientY - panStartY;
+                viewport.scrollLeft = panStartScrollLeft - dx;
+                viewport.scrollTop = panStartScrollTop - dy;
+            }
+
+            function stopViewportPan() {
+                isPanningViewport = false;
+            }
+
+            function dist(a, b) {
+                const dx = a.clientX - b.clientX;
+                const dy = a.clientY - b.clientY;
+                return Math.sqrt(dx * dx + dy * dy);
+            }
+
+            function handleViewportTouch(e) {
+                if (!viewport) return;
+                if (e.touches.length === 2) {
+                    e.preventDefault();
+                    const d = dist(e.touches[0], e.touches[1]);
+                    if (pinchStartDist == null) {
+                        pinchStartDist = d;
+                        pinchStartScale = maskViewScale;
+                        return;
+                    }
+                    const ratio = d / pinchStartDist;
+                    maskViewScale = clamp(pinchStartScale * ratio, 0.5, 6);
+                    updateMaskViewportScale();
+                    return;
+                }
+
+                // 单指：如果在平移工具下，模拟拖动滚动
+                if (window.currentMaskTool === 'pan' && e.touches.length === 1) {
+                    e.preventDefault();
+                    const t = e.touches[0];
+                    if (!isPanningViewport) {
+                        isPanningViewport = true;
+                        panStartX = t.clientX;
+                        panStartY = t.clientY;
+                        panStartScrollLeft = viewport.scrollLeft;
+                        panStartScrollTop = viewport.scrollTop;
+                    } else {
+                        const dx = t.clientX - panStartX;
+                        const dy = t.clientY - panStartY;
+                        viewport.scrollLeft = panStartScrollLeft - dx;
+                        viewport.scrollTop = panStartScrollTop - dy;
+                    }
+                }
+            }
+
+            function handleViewportTouchEnd() {
+                pinchStartDist = null;
+                isPanningViewport = false;
+            }
+        });
+
+        function drawMask(x, y, size, value) {
+            if (!window.maskData) return;
+            
+            const canvas = document.getElementById('maskEditorCanvas');
+            const width = canvas.width;
+            const height = canvas.height;
+            
+            const radius = size / 2;
+            const startX = Math.max(0, Math.floor(x - radius));
+            const startY = Math.max(0, Math.floor(y - radius));
+            const endX = Math.min(width, Math.ceil(x + radius));
+            const endY = Math.min(height, Math.ceil(y + radius));
+            
+            for (let py = startY; py < endY; py++) {
+                for (let px = startX; px < endX; px++) {
+                    const distance = Math.sqrt((px - x) ** 2 + (py - y) ** 2);
+                    if (distance <= radius) {
+                        const index = py * width + px;
+                        window.maskData[index] = value;
+                    }
+                }
+            }
+        }
+
+        function drawBrush(x, y, size) {
+            // 画笔模式：添加遮罩
+            drawMask(x, y, size, 255);
+        }
+
+        function drawEraser(x, y, size) {
+            // 橡皮模式：移除遮罩
+            drawMask(x, y, size, 0);
+        }
+
+        // 更新画笔大小显示
+        document.getElementById('brushSizeSlider').addEventListener('input', function(e) {
+            document.getElementById('brushSizeValue').textContent = e.target.value + 'px';
+        });
+
+        // 更新羽化显示 & 触发重绘
+        document.getElementById('featherSlider').addEventListener('input', function(e) {
+            document.getElementById('featherValue').textContent = e.target.value + 'px';
+            maskDirty = true;
+            featherCacheRadius = -1;
+            redrawMaskEditor();
+        });
+
+        // 初始化遮罩工具
+        window.currentMaskTool = 'add';
+        setMaskTool('add');
+
+        // PWA 安装功能
+        function setupInstallPrompt() {
+            window.addEventListener('beforeinstallprompt', (e) => {
+                e.preventDefault();
+                deferredPrompt = e;
+                
+                // 显示安装提示
+                setTimeout(() => {
+                    document.getElementById('installPrompt').classList.remove('hidden');
+                }, 3000);
+            });
+        }
+
+        function installApp() {
+            if (!deferredPrompt) return;
+            
+            deferredPrompt.prompt();
+            deferredPrompt.userChoice.then((choiceResult) => {
+                if (choiceResult.outcome === 'accepted') {
+                    console.log('用户接受了安装');
+                } else {
+                    console.log('用户拒绝了安装');
+                }
+                deferredPrompt = null;
+                document.getElementById('installPrompt').classList.add('hidden');
+            });
+        }
+
+        function dismissInstallPrompt() {
+            document.getElementById('installPrompt').classList.add('hidden');
+        }
+
+        // 离线检测
+        function setupOfflineDetection() {
+            window.addEventListener('online', () => {
+                isOnline = true;
+                document.getElementById('offlineIndicator').classList.remove('show');
+            });
+            
+            window.addEventListener('offline', () => {
+                isOnline = false;
+                document.getElementById('offlineIndicator').classList.add('show');
+            });
+        }
+
+        // 已关闭自动抠图（全手动抠图）
+
+    </script>
+</body>
+</html>
